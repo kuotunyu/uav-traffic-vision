@@ -34,7 +34,7 @@ from sahi import AutoDetectionModel
 from sahi.predict import get_sliced_prediction
 from ultralytics import YOLO
 
-from evaluate import AREA_LBL, CLASS_NAMES, build_gt_coco, run_coco_eval, summarize_bucket
+from evaluate import AREA_LBL, build_gt_coco, run_coco_eval, summarize_bucket
 
 CONF = 0.01          # same low threshold for both modes (eval-oriented)
 VIZ_CONF = 0.25      # threshold for drawn figures

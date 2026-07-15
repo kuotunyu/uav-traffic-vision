@@ -311,39 +311,43 @@ Prerequisites: [uv](https://docs.astral.sh/uv/). The VisDrone2019-DET dataset
 # 1. install dependencies
 uv sync
 
-# 2. dataset EDA (triggers the VisDrone auto-download on first run)
+# 2. run offline traffic-counting logic tests and static checks
+uv run pytest
+uv run ruff check .
+
+# 3. dataset EDA (triggers the VisDrone auto-download on first run)
 uv run python scripts/dataset_stats.py
 
-# 3. local smoke test (small subset, 1 epoch, sanity check)
+# 4. local smoke test (small subset, 1 epoch, sanity check)
 uv run python scripts/make_subset.py
 
-# 4. train — open notebooks/train_yolo26_visdrone_colab.ipynb in Google Colab (Runtime -> Run all)
+# 5. train — open notebooks/train_yolo26_visdrone_colab.ipynb in Google Colab (Runtime -> Run all)
 
-# 5. evaluate a trained checkpoint (overall + per-class + small-object breakdown)
+# 6. evaluate a trained checkpoint (overall + per-class + small-object breakdown)
 uv run python scripts/evaluate.py --weights weights/yolo26s_visdrone_640.pt
 
-# 6. direct vs SAHI comparison (sweep + full val + side-by-side figures)
+# 7. direct vs SAHI comparison (sweep + full val + side-by-side figures)
 uv run python scripts/sahi_compare.py --weights weights/yolo26s_visdrone_640.pt
 
-# 7. traffic counting (fetches VisDrone-MOT val, ~1.7 GB, on first run)
+# 8. traffic counting (fetches VisDrone-MOT val, ~1.7 GB, on first run)
 uv run python scripts/fetch_visdrone_mot.py
 uv run python scripts/traffic_count.py --video ~/datasets/VisDrone-MOT-val/uav0000137_00458_v.mp4 \
     --line 0.02,0.32,0.97,0.22 --gif reports/figures/traffic_demo.gif --gif-len 9
 
-# 8. export ONNX + TensorRT FP16, benchmark CPU vs GPU
+# 9. export ONNX + TensorRT FP16, benchmark CPU vs GPU
 uv run python scripts/export_benchmark.py --weights weights/yolo26s_visdrone_640.pt
 
 # --- optional Phase 3 bonus: DOTA-v1.0 OBB (see "Bonus" section above) ---
 
-# 9. DOTA-v1.0 EDA (triggers the DOTAv1 auto-download on first run, ~2 GB)
+# 10. DOTA-v1.0 EDA (triggers the DOTAv1 auto-download on first run, ~2 GB)
 uv run python scripts/dota_stats.py
 
-# 10. tile DOTA-v1.0 with split_dota + build a local OBB smoke-test subset
+# 11. tile DOTA-v1.0 with split_dota + build a local OBB smoke-test subset
 uv run python scripts/prepare_dota_obb.py
 
-# 11. train — open notebooks/train_yolo26obb_dota_colab.ipynb in Google Colab (Runtime -> Run all)
+# 12. train — open notebooks/train_yolo26obb_dota_colab.ipynb in Google Colab (Runtime -> Run all)
 
-# 12. evaluate the trained OBB checkpoint + save representative rotated-box overlays
+# 13. evaluate the trained OBB checkpoint + save representative rotated-box overlays
 uv run python scripts/evaluate_dota_obb.py --weights weights/yolo26s_dota_1024.pt
 ```
 

@@ -24,34 +24,86 @@ import time
 from collections import Counter, deque
 from pathlib import Path
 
-import cv2
 import numpy as np
-from ultralytics import YOLO
 
 CLASS_NAMES = [
-    "pedestrian", "people", "bicycle", "car", "van",
-    "truck", "tricycle", "awning-tricycle", "bus", "motor",
+    "pedestrian",
+    "people",
+    "bicycle",
+    "car",
+    "van",
+    "truck",
+    "tricycle",
+    "awning-tricycle",
+    "bus",
+    "motor",
 ]
-VEHICLE_IDS = {3, 4, 5, 6, 7, 8, 9}  # car, van, truck, tricycle, awning-tricycle, bus, motor
+VEHICLE_IDS = {
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+}  # car, van, truck, tricycle, awning-tricycle, bus, motor
 
 # BGR palette, one color per class (same ordering as CLASS_NAMES)
 PALETTE = [
-    (56, 56, 255), (151, 157, 255), (31, 112, 255), (29, 178, 255), (49, 210, 207),
-    (10, 249, 72), (23, 204, 146), (134, 219, 61), (52, 147, 26), (187, 212, 0),
+    (56, 56, 255),
+    (151, 157, 255),
+    (31, 112, 255),
+    (29, 178, 255),
+    (49, 210, 207),
+    (10, 249, 72),
+    (23, 204, 146),
+    (134, 219, 61),
+    (52, 147, 26),
+    (187, 212, 0),
 ]
+
+_GEOMETRY_EPS = 1e-9
 
 
 def _orient(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> float:
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 
+def _on_segment(a: np.ndarray, b: np.ndarray, point: np.ndarray) -> bool:
+    """Return whether a collinear point lies within the closed segment ``a-b``."""
+    return bool(
+        min(a[0], b[0]) - _GEOMETRY_EPS <= point[0] <= max(a[0], b[0]) + _GEOMETRY_EPS
+        and min(a[1], b[1]) - _GEOMETRY_EPS
+        <= point[1]
+        <= max(a[1], b[1]) + _GEOMETRY_EPS
+    )
+
+
 def segments_intersect(p1, p2, q1, q2) -> bool:
-    """Proper segment-segment intersection (touching endpoints count)."""
-    d1, d2 = _orient(q1, q2, p1), _orient(q1, q2, p2)
-    d3, d4 = _orient(p1, p2, q1), _orient(p1, p2, q2)
-    if ((d1 > 0) != (d2 > 0) or d1 == 0 or d2 == 0) and ((d3 > 0) != (d4 > 0) or d3 == 0 or d4 == 0):
+    """Return whether two closed line segments intersect, including endpoint touches."""
+    p1, p2, q1, q2 = (np.asarray(p, dtype=float) for p in (p1, p2, q1, q2))
+    d1, d2 = _orient(p1, p2, q1), _orient(p1, p2, q2)
+    d3, d4 = _orient(q1, q2, p1), _orient(q1, q2, p2)
+
+    if (
+        (d1 > _GEOMETRY_EPS and d2 < -_GEOMETRY_EPS)
+        or (d1 < -_GEOMETRY_EPS and d2 > _GEOMETRY_EPS)
+    ) and (
+        (d3 > _GEOMETRY_EPS and d4 < -_GEOMETRY_EPS)
+        or (d3 < -_GEOMETRY_EPS and d4 > _GEOMETRY_EPS)
+    ):
         return True
-    return False
+
+    return bool(
+        abs(d1) <= _GEOMETRY_EPS
+        and _on_segment(p1, p2, q1)
+        or abs(d2) <= _GEOMETRY_EPS
+        and _on_segment(p1, p2, q2)
+        or abs(d3) <= _GEOMETRY_EPS
+        and _on_segment(q1, q2, p1)
+        or abs(d4) <= _GEOMETRY_EPS
+        and _on_segment(q1, q2, p2)
+    )
 
 
 class LineCounter:
@@ -61,19 +113,29 @@ class LineCounter:
         self.p1 = np.array(p1, dtype=float)
         self.p2 = np.array(p2, dtype=float)
         v = self.p2 - self.p1
-        self.normal = np.array([v[1], -v[0]]) / (np.hypot(*v) + 1e-9)  # +normal side
+        line_length = float(np.hypot(*v))
+        if line_length <= _GEOMETRY_EPS:
+            raise ValueError("Counting line endpoints must be different")
+        self.normal = np.array([v[1], -v[0]]) / line_length  # +normal side
         self.last_pt: dict[int, np.ndarray] = {}
         self.counted: set[int] = set()
         self.counts = {"dir_pos": Counter(), "dir_neg": Counter()}  # class name -> n
 
     def update(self, track_id: int, cls_id: int, pt: np.ndarray) -> str | None:
         prev = self.last_pt.get(track_id)
+        pt = np.asarray(pt, dtype=float)
         self.last_pt[track_id] = pt
         if prev is None or track_id in self.counted or cls_id not in VEHICLE_IDS:
             return None
+        motion = pt - prev
+        if float(np.hypot(*motion)) <= _GEOMETRY_EPS:
+            return None
         if not segments_intersect(prev, pt, self.p1, self.p2):
             return None
-        direction = "dir_pos" if float(np.dot(pt - prev, self.normal)) > 0 else "dir_neg"
+        normal_motion = float(np.dot(motion, self.normal))
+        if abs(normal_motion) <= _GEOMETRY_EPS:
+            return None
+        direction = "dir_pos" if normal_motion > 0 else "dir_neg"
         self.counts[direction][CLASS_NAMES[cls_id]] += 1
         self.counted.add(track_id)
         return direction
@@ -82,7 +144,9 @@ class LineCounter:
         return {d: sum(c.values()) for d, c in self.counts.items()}
 
 
-def parse_line(spec: str, w: int, h: int) -> tuple[tuple[float, float], tuple[float, float]]:
+def parse_line(
+    spec: str, w: int, h: int
+) -> tuple[tuple[float, float], tuple[float, float]]:
     vals = [float(v) for v in spec.split(",")]
     if len(vals) != 4:
         raise SystemExit("--line expects x1,y1,x2,y2 (normalized 0-1 or pixels)")
@@ -92,9 +156,17 @@ def parse_line(spec: str, w: int, h: int) -> tuple[tuple[float, float], tuple[fl
 
 
 def draw_frame(
-    frame: np.ndarray, boxes, ids, clss, confs,
-    counter: LineCounter, trails: dict[int, deque], flash: dict[int, int],
+    frame: np.ndarray,
+    boxes,
+    ids,
+    clss,
+    confs,
+    counter: LineCounter,
+    trails: dict[int, deque],
+    flash: dict[int, int],
 ) -> np.ndarray:
+    import cv2
+
     out = frame
     h, w = out.shape[:2]
     thick = max(1, round(min(h, w) / 500))
@@ -105,12 +177,32 @@ def draw_frame(
     mid = ((counter.p1 + counter.p2) / 2).astype(int)
     arrow = (counter.normal * 60 * (min(h, w) / 800)).astype(int)
     tot = counter.totals()
-    cv2.arrowedLine(out, tuple(mid), tuple(mid + arrow), (0, 220, 0), thick * 2, tipLength=0.35)
-    cv2.arrowedLine(out, tuple(mid), tuple(mid - arrow), (0, 165, 255), thick * 2, tipLength=0.35)
-    cv2.putText(out, str(tot["dir_pos"]), tuple(mid + arrow * 2), cv2.FONT_HERSHEY_SIMPLEX,
-                0.9 * thick / 2, (0, 220, 0), thick, cv2.LINE_AA)
-    cv2.putText(out, str(tot["dir_neg"]), tuple(mid - arrow * 2), cv2.FONT_HERSHEY_SIMPLEX,
-                0.9 * thick / 2, (0, 165, 255), thick, cv2.LINE_AA)
+    cv2.arrowedLine(
+        out, tuple(mid), tuple(mid + arrow), (0, 220, 0), thick * 2, tipLength=0.35
+    )
+    cv2.arrowedLine(
+        out, tuple(mid), tuple(mid - arrow), (0, 165, 255), thick * 2, tipLength=0.35
+    )
+    cv2.putText(
+        out,
+        str(tot["dir_pos"]),
+        tuple(mid + arrow * 2),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.9 * thick / 2,
+        (0, 220, 0),
+        thick,
+        cv2.LINE_AA,
+    )
+    cv2.putText(
+        out,
+        str(tot["dir_neg"]),
+        tuple(mid - arrow * 2),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.9 * thick / 2,
+        (0, 165, 255),
+        thick,
+        cv2.LINE_AA,
+    )
 
     for (x0, y0, x1, y1), tid, cls_id, conf in zip(boxes, ids, clss, confs):
         color = PALETTE[cls_id % len(PALETTE)]
@@ -118,8 +210,16 @@ def draw_frame(
         bthick = thick * 3 if counted_now else thick
         cv2.rectangle(out, (int(x0), int(y0)), (int(x1), int(y1)), color, bthick)
         label = f"{tid}"
-        cv2.putText(out, label, (int(x0), int(y0) - 3), cv2.FONT_HERSHEY_SIMPLEX,
-                    0.45 * thick / 2 + 0.25, color, max(1, thick - 1), cv2.LINE_AA)
+        cv2.putText(
+            out,
+            label,
+            (int(x0), int(y0) - 3),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.45 * thick / 2 + 0.25,
+            color,
+            max(1, thick - 1),
+            cv2.LINE_AA,
+        )
         trail = trails.get(tid)
         if trail is not None and len(trail) > 1:
             pts = np.array(trail, dtype=np.int32)
@@ -127,55 +227,124 @@ def draw_frame(
 
     # count board (top-left)
     counted_classes = [CLASS_NAMES[i] for i in sorted(VEHICLE_IDS)]
-    rows = [c for c in counted_classes
-            if counter.counts["dir_pos"][c] or counter.counts["dir_neg"][c]]
+    rows = [
+        c
+        for c in counted_classes
+        if counter.counts["dir_pos"][c] or counter.counts["dir_neg"][c]
+    ]
     line_h = int(26 * min(h, w) / 800)
     pad = line_h // 2
     board_h = (len(rows) + 2) * line_h + pad * 2
     board_w = int(300 * min(h, w) / 800)
     overlay = out[0:board_h, 0:board_w].copy()
     cv2.rectangle(overlay, (0, 0), (board_w, board_h), (25, 25, 25), -1)
-    out[0:board_h, 0:board_w] = cv2.addWeighted(overlay, 0.65, out[0:board_h, 0:board_w], 0.35, 0)
+    out[0:board_h, 0:board_w] = cv2.addWeighted(
+        overlay, 0.65, out[0:board_h, 0:board_w], 0.35, 0
+    )
     fs = 0.55 * line_h / 26
     y = pad + line_h
-    cv2.putText(out, "vehicle counts  +dir / -dir", (pad, y), cv2.FONT_HERSHEY_SIMPLEX,
-                fs, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(
+        out,
+        "vehicle counts  +dir / -dir",
+        (pad, y),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        fs,
+        (255, 255, 255),
+        1,
+        cv2.LINE_AA,
+    )
     for c in rows:
         y += line_h
-        cv2.putText(out, f"{c}: {counter.counts['dir_pos'][c]} / {counter.counts['dir_neg'][c]}",
-                    (pad, y), cv2.FONT_HERSHEY_SIMPLEX, fs,
-                    PALETTE[CLASS_NAMES.index(c) % len(PALETTE)], 1, cv2.LINE_AA)
+        cv2.putText(
+            out,
+            f"{c}: {counter.counts['dir_pos'][c]} / {counter.counts['dir_neg'][c]}",
+            (pad, y),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            fs,
+            PALETTE[CLASS_NAMES.index(c) % len(PALETTE)],
+            1,
+            cv2.LINE_AA,
+        )
     y += line_h
-    cv2.putText(out, f"total: {tot['dir_pos']} / {tot['dir_neg']}", (pad, y),
-                cv2.FONT_HERSHEY_SIMPLEX, fs, (255, 255, 255), 1, cv2.LINE_AA)
+    cv2.putText(
+        out,
+        f"total: {tot['dir_pos']} / {tot['dir_neg']}",
+        (pad, y),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        fs,
+        (255, 255, 255),
+        1,
+        cv2.LINE_AA,
+    )
     return out
 
 
-def make_gif(mp4: Path, gif: Path, start: float, length: float, width: int = 480, fps: int = 8) -> None:
+def make_gif(
+    mp4: Path, gif: Path, start: float, length: float, width: int = 480, fps: int = 8
+) -> None:
     # 480px/8fps keeps a dense, busy intersection scene under ~8MB (800/12 -> ~29MB)
     palette = gif.with_suffix(".png")
     common = ["-ss", str(start), "-t", str(length), "-i", str(mp4)]
     filters = f"fps={fps},scale={width}:-1:flags=lanczos"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *common,
-                    "-vf", f"{filters},palettegen", str(palette)], check=True)
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *common, "-i", str(palette),
-                    "-lavfi", f"{filters} [x]; [x][1:v] paletteuse", str(gif)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            *common,
+            "-vf",
+            f"{filters},palettegen",
+            str(palette),
+        ],
+        check=True,
+    )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            *common,
+            "-i",
+            str(palette),
+            "-lavfi",
+            f"{filters} [x]; [x][1:v] paletteuse",
+            str(gif),
+        ],
+        check=True,
+    )
     palette.unlink()
     print(f"wrote {gif} ({gif.stat().st_size / 1e6:.1f} MB)")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    import cv2
+    from ultralytics import YOLO
+
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--video", type=Path, required=True)
-    parser.add_argument("--weights", type=Path, default=Path("weights/yolo26s_visdrone_640.pt"))
-    parser.add_argument("--line", type=str, required=True, help="x1,y1,x2,y2 (normalized 0-1 or px)")
-    parser.add_argument("--imgsz", type=int, default=1280, help="inference size (aerial small objects)")
+    parser.add_argument(
+        "--weights", type=Path, default=Path("weights/yolo26s_visdrone_640.pt")
+    )
+    parser.add_argument(
+        "--line", type=str, required=True, help="x1,y1,x2,y2 (normalized 0-1 or px)"
+    )
+    parser.add_argument(
+        "--imgsz", type=int, default=1280, help="inference size (aerial small objects)"
+    )
     parser.add_argument("--conf", type=float, default=0.25)
     parser.add_argument("--tracker", type=str, default="bytetrack.yaml")
     parser.add_argument("--trail", type=int, default=40, help="trail length in frames")
-    parser.add_argument("--max-frames", type=int, default=0, help="limit frames (smoke test)")
+    parser.add_argument(
+        "--max-frames", type=int, default=0, help="limit frames (smoke test)"
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("reports/traffic"))
-    parser.add_argument("--gif", type=Path, default=None, help="optional output GIF path")
+    parser.add_argument(
+        "--gif", type=Path, default=None, help="optional output GIF path"
+    )
     parser.add_argument("--gif-start", type=float, default=0.0)
     parser.add_argument("--gif-len", type=float, default=8.0)
     args = parser.parse_args()
@@ -201,8 +370,12 @@ def main() -> None:
     t0 = time.perf_counter()
 
     results = model.track(
-        source=str(video), stream=True, tracker=args.tracker,
-        conf=args.conf, imgsz=args.imgsz, verbose=False,
+        source=str(video),
+        stream=True,
+        tracker=args.tracker,
+        conf=args.conf,
+        imgsz=args.imgsz,
+        verbose=False,
     )
     for r in results:
         frame = r.orig_img
@@ -216,7 +389,9 @@ def main() -> None:
 
         for (x0, y0, x1, y1), tid, cls_id in zip(boxes, ids, clss):
             center = np.array([(x0 + x1) / 2, (y0 + y1) / 2])
-            trails.setdefault(tid, deque(maxlen=args.trail)).append((int(center[0]), int(center[1])))
+            trails.setdefault(tid, deque(maxlen=args.trail)).append(
+                (int(center[0]), int(center[1]))
+            )
             if counter.update(tid, cls_id, center):
                 flash[tid] = int(fps)  # highlight for ~1s
 
@@ -228,11 +403,29 @@ def main() -> None:
 
     writer.release()
     elapsed = time.perf_counter() - t0
-    print(f"processed {n_frames} frames in {elapsed:.1f}s ({n_frames / elapsed:.1f} fps)")
+    print(
+        f"processed {n_frames} frames in {elapsed:.1f}s ({n_frames / elapsed:.1f} fps)"
+    )
 
     out_mp4 = args.out_dir / f"{video.stem}_annotated.mp4"
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_mp4),
-                    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", str(out_mp4)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-loglevel",
+            "error",
+            "-i",
+            str(raw_mp4),
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-crf",
+            "23",
+            str(out_mp4),
+        ],
+        check=True,
+    )
     raw_mp4.unlink()
     print(f"wrote {out_mp4}")
 
@@ -251,7 +444,7 @@ def main() -> None:
         "totals": counter.totals(),
         "total_vehicles": sum(counter.totals().values()),
         "note": "each track id counted at most once; dir_pos = crossing along the "
-                "green arrow (line normal), dir_neg = along the orange arrow",
+        "green arrow (line normal), dir_neg = along the orange arrow",
     }
     stats_path = args.out_dir / "stats.json"
     stats_path.write_text(json.dumps(stats, indent=2))

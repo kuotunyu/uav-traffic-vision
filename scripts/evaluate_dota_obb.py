@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import numpy as np
 import yaml
 from ultralytics import YOLO
 
@@ -113,12 +112,12 @@ def main() -> None:
     )
     lines.append("")
     lines.append(
-        f"**Training note**: two independent full runs (patience=20 stopping at "
-        f"epoch 21, and a clean restart with patience=30 stopping at epoch 31) "
-        f"both converged to the exact same result -- fitness peaked at epoch 1 "
-        f"(the DOTAv1-pretrained starting checkpoint) and was never beaten by "
-        f"further fine-tuning. Reported here as the accepted, reproducible result "
-        f"rather than a still-improving intermediate checkpoint."
+        "**Training note**: two independent full runs (patience=20 stopping at "
+        "epoch 21, and a clean restart with patience=30 stopping at epoch 31) "
+        "both converged to the exact same result -- fitness peaked at epoch 1 "
+        "(the DOTAv1-pretrained starting checkpoint) and was never beaten by "
+        "further fine-tuning. Reported here as the accepted, reproducible result "
+        "rather than a still-improving intermediate checkpoint."
     )
     lines.append("")
     lines.append("## Aggregate metrics (val split, 5,297 tiles)")

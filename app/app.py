@@ -94,9 +94,9 @@ with gr.Blocks(title="UAV Traffic Vision - YOLO26 on VisDrone") as demo:
         "# UAV Traffic Vision -- drone-view object detection\n"
         "yolo26s trained on [VisDrone2019-DET](https://github.com/VisDrone/VisDrone-Dataset) "
         "(10 classes: pedestrian, people, bicycle, car, van, truck, tricycle, "
-        "awning-tricycle, bus, motor). Runs on **CPU ONNX** here; see the "
-        "[GitHub repo](https://github.com/tun0000/uav-traffic-vision) for the SAHI "
-        "vs direct comparison, traffic counting, and edge deployment benchmarks. "
+        "awning-tricycle, bus, motor). Runs on **CPU ONNX** here; the repository "
+        "README includes the SAHI vs direct comparison, traffic counting, and "
+        "edge deployment benchmarks. "
         "VisDrone is released for **academic/research use only**."
     )
     with gr.Row():
