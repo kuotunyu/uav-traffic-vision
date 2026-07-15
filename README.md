@@ -13,7 +13,7 @@ ByteTrack-based traffic flow counting, and an edge-deployment benchmark
 > published on Hugging Face (linked below). Plus an optional DOTA-v1.0
 > oriented-bounding-box bonus (see below).
 
-**[Open the live image demo](https://huggingface.co/spaces/steven0226/uav-traffic-vision)** ·
+**[Open the live image demo](Space deployment pending)** ·
 **[Model card and weights](https://huggingface.co/steven0226/uav-traffic-vision)** ·
 [Evaluation reports](reports/evaluation_1024.md)
 
@@ -301,7 +301,7 @@ commercial use is prohibited by the dataset license.
 
 ## Demo
 
-**Live demo**: [huggingface.co/spaces/steven0226/uav-traffic-vision](https://huggingface.co/spaces/steven0226/uav-traffic-vision)
+**Live demo**: [huggingface.co/spaces/steven0226/uav-traffic-vision](Space deployment pending)
 — image detection, runs on free CPU hardware (ONNX), with an opt-in SAHI toggle
 (off by default — meaningfully slower on CPU). Source: [`app/`](app/). Video
 tracking/counting is shown via the GIF above rather than a live demo (SAHI-on-CPU
