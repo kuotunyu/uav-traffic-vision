@@ -5,6 +5,10 @@
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+*.egg-info/
 
 # data & artifacts — never commit datasets, weights, or training runs
 data/
@@ -28,7 +32,8 @@ runs/
 # intermediate eval artifacts (large, regeneratable — see scripts/evaluate.py)
 reports/.eval_coco/
 
-# harness-local state
+# local development state
+CLAUDE.md
 .claude/
 
 # personal notes — never published

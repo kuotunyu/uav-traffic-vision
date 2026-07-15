@@ -7,6 +7,9 @@ EDA showed most VisDrone boxes fall below COCO's own small/medium split.
 Also saves a few representative prediction overlays (dense scenes and
 small-object-heavy scenes) to reports/figures/.
 
+The independent COCO path uses the same score floor and dense-scene budget as
+the SAHI comparison: confidence >= 0.01 and maxDets=500.
+
 Usage:
     python scripts/evaluate.py [--weights weights/yolo26s_visdrone_640.pt] [--imgsz 640]
 """
@@ -38,6 +41,8 @@ AREA_RNG = [
     [96 ** 2, 1e5 ** 2],
 ]
 AREA_LBL = ["all", "tiny", "small", "medium", "large"]
+EVAL_CONF = 0.01
+EVAL_MAX_DETS = [10, 100, 500]
 
 
 def build_gt_coco(data_root: Path, split: str, images: list[Path] | None = None) -> tuple[dict, list[Path]]:
@@ -80,7 +85,9 @@ def build_gt_coco(data_root: Path, split: str, images: list[Path] | None = None)
     return coco, images
 
 
-def predict_coco(model: YOLO, images: list[Path], imgsz: int) -> list[dict]:
+def predict_coco(
+    model: YOLO, images: list[Path], imgsz: int, conf: float = EVAL_CONF
+) -> list[dict]:
     """Run predictions and format them as a COCO-format detections list.
 
     Predicts one image per call rather than a single stream=True pass over the
@@ -89,7 +96,7 @@ def predict_coco(model: YOLO, images: list[Path], imgsz: int) -> list[dict]:
     """
     dets = []
     for img_id, img_path in enumerate(images):
-        r = model.predict(str(img_path), imgsz=imgsz, conf=0.001, verbose=False)[0]
+        r = model.predict(str(img_path), imgsz=imgsz, conf=conf, verbose=False)[0]
         boxes = r.boxes.xyxy.cpu().numpy()
         scores = r.boxes.conf.cpu().numpy()
         classes = r.boxes.cls.cpu().numpy().astype(int)
@@ -137,9 +144,10 @@ def run_coco_eval(
     ev.accumulate()
     ev.summarize()  # prints pycocotools' own all/small/medium/large/AR summary
 
+    summary_max_det = max_dets[-1] if max_dets is not None else 100
     results = {}
     for lbl in AREA_LBL:
-        results[f"AP_{lbl}"] = summarize_bucket(ev, 1, lbl, 100)
+        results[f"AP_{lbl}"] = summarize_bucket(ev, 1, lbl, summary_max_det)
         results[f"AR100_{lbl}"] = summarize_bucket(ev, 0, lbl, 100)
     return results, ev
 
@@ -228,8 +236,10 @@ def main() -> None:
     print("\n=== building COCO-format GT/DT for area-bucketed eval ===")
     gt, images = build_gt_coco(data_root, "val")
     model = YOLO(str(args.weights))
-    dt = predict_coco(model, images, args.imgsz)
-    bucket_results, _ = run_coco_eval(gt, dt, args.work_dir)
+    dt = predict_coco(model, images, args.imgsz, conf=EVAL_CONF)
+    bucket_results, _ = run_coco_eval(
+        gt, dt, args.work_dir, max_dets=EVAL_MAX_DETS
+    )
 
     print("\n=== saving representative overlays ===")
     picks = pick_representative_images(data_root, "val", images)
@@ -256,12 +266,13 @@ def main() -> None:
     lines.append("")
     lines.append(
         "Independent COCO-format evaluation (pycocotools) over the same val set and "
-        "predictions, with an extra **tiny** bucket (<16px side) split out from COCO's "
+        f"predictions at conf={EVAL_CONF}, with maxDets={EVAL_MAX_DETS[-1]} and an extra "
+        "**tiny** bucket (<16px side) split out from COCO's "
         "standard **small** (16-32px side), matching the EDA bucketing in "
         "`reports/dataset_stats.md`."
     )
     lines.append("")
-    lines.append("| bucket | AP@[.5:.95] | AR@100 |")
+    lines.append(f"| bucket | AP@[.5:.95], maxDets={EVAL_MAX_DETS[-1]} | AR@100 |")
     lines.append("|--------|-------------|--------|")
     for lbl in AREA_LBL:
         ap_v = bucket_results[f"AP_{lbl}"]

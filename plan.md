@@ -5,11 +5,11 @@
 求職作品集專案 #4：**無人機視角物件偵測與交通流量分析**。用 Ultralytics YOLO26 在 VisDrone2019-DET 上訓練空拍小目標偵測，SAHI 切片推論為技術主菜，偵測 + ByteTrack + 虛擬計數線的車流統計為 README 主視覺，邊緣部署討論對接台灣無人機產業職缺（無人機巡檢、海巡、智慧交通）。
 
 已確認的前提與決策（2026-07 上網查證）：
-- **YOLO26 已於 2026-01 正式釋出**：n/s/m/l/x 五種尺寸；支援 detect/seg/pose/OBB；NMS-free 端到端（一對一 head，輸出固定 `(N, 300, 6)`）；COCO mAP：yolo26n 40.9 / yolo26s 48.6。實作時仍先查官方文件確認最低版本與 API（CLAUDE.md 約定）。
+- **YOLO26 已於 2026-01 正式釋出**：n/s/m/l/x 五種尺寸；支援 detect/seg/pose/OBB；NMS-free 端到端（一對一 head，輸出固定 `(N, 300, 6)`）；COCO mAP：yolo26n 40.9 / yolo26s 48.6。實作時仍先查官方文件確認最低版本與 API。
 - **ultralytics 內建 `VisDrone.yaml`**：自動下載共 2.3 GB（train 6,471 / val 548 / test-dev 1,610 張），轉換腳本內建、自動略過 ignored regions；10 類：pedestrian, people, bicycle, car, van, truck, tricycle, awning-tricycle, bus, motor。
 - **SAHI 官方支援 YOLO26**（`AutoDetectionModel.from_pretrained(model_type="ultralytics")`），ultralytics docs 有專門的 SAHI guide。
 - **VisDrone VID/MOT 影片子集不在 VisDrone.yaml 內**，需從 VisDrone GitHub 的雲端連結手動下載。VisDrone 授權為學術研究用途，README 與 HF model card 必須註明出處與非商用性質。
-- 環境沿用系列慣例（同專案 2 的 CLAUDE.md）：WSL2 + 4090 本機 smoke test、Colab Pro 正式訓練（L4）、uv 鎖依賴、資料放 WSL `~/datasets/`、checkpoint 存 Drive、所有報告數字必須來自實際執行、上傳 GitHub/HF 前先確認 repo 名稱與可見性。
+- 開發環境：WSL2 + 4090 本機 smoke test、Colab Pro 正式訓練（L4）、uv 鎖依賴、資料放 WSL `~/datasets/`、checkpoint 存 Drive；所有報告數字必須來自實際執行。
 
 ## 關鍵技術判斷（相對原始提案的補強）
 
@@ -25,10 +25,9 @@
 ```
 4_無人機視角偵測與車流分析/   (GitHub repo: uav-traffic-vision)
 ├── plan.md                  # 本計畫（核准後落地到 repo）
-├── CLAUDE.md                # 沿用系列工作約定
-├── README.md / LICENSE(MIT) / .gitignore / .env.example
+├── README.md / LICENSE(MIT) / .gitignore
 ├── pyproject.toml           # uv；deps: ultralytics, sahi, pycocotools, opencv-python,
-│                            #   numpy, pandas, python-dotenv；Phase 2 再加 onnx,
+│                            #   numpy, pandas；Phase 2 再加 onnx,
 │                            #   onnxruntime, gradio, tensorrt(WSL)
 ├── scripts/
 │   ├── dataset_stats.py     # Phase 1：EDA → reports/dataset_stats.md + 直方圖
@@ -47,7 +46,7 @@
 ## Phase 1（本機 + 產出 notebook，v1 實作範圍）
 
 ### Step 0：初始化專案
-- `git init`；`.gitignore`（datasets、weights/、runs/、*.pt/*.onnx/*.engine、.env、影片大檔）；MIT LICENSE；README skeleton；`.env.example`；CLAUDE.md；本計畫存為 repo 根目錄 `plan.md`。
+- `git init`；`.gitignore`（datasets、weights/、runs/、*.pt/*.onnx/*.engine、.env、影片大檔）；MIT LICENSE；README skeleton；本計畫存為 repo 根目錄 `plan.md`。
 - WSL 內 uv 建 venv 鎖依賴。動工前先查 ultralytics 官方文件確認 YOLO26 / VisDrone.yaml / tracker API 現況。
 
 ### Step 1：資料下載 + EDA
@@ -113,7 +112,7 @@
 `scripts/dota_stats.py`：觸發官方自動下載（沿用 VisDrone 的 DATASETS_DIR 凍結陷阱 fix：`settings.update` 後另開 subprocess），對 train/val 原始（未切片）影像統計：類別分佈、影像解析度分布（motivate 切片的必要性）、旋轉框轉 (w,h,angle) 後的面積分桶（沿用 VisDrone 同一套 tiny/small/medium/large 門檻方便跨資料集對照）、角度分布（量化有多少比例的框其實不是軸對齊）、長寬比分布（量化細長物件如 bridge/harbor 的存在）。輸出 `reports/dota_stats.md` + 4 張圖。
 
 ### Step 11：本機 split_dota 切片 + 4090 smoke test — 已完成
-`scripts/prepare_dota_obb.py`：對完整 train+val（1,869 張）跑一次 `split_trainval`（本機負責資料前處理，符合 CLAUDE.md 分工），實測輸出 15,749 train / 5,297 val tiles 到 `~/datasets/DOTAv1-split/`；再從切好的 tile 中抽樣（300 train / 100 val，沿用 VisDrone smoke test 的抽樣數）建 `DOTAv1_obb_subset` + yaml。用 `yolo26n-obb.pt`、1 epoch、imgsz=1024 在小子集上驗證：loss 正常下降、val 算得出 OBB mAP、predict 疊圖目視確認框確實是旋轉的（harbor/機場場景皆確認）。
+`scripts/prepare_dota_obb.py`：對完整 train+val（1,869 張）跑一次 `split_trainval`，實測輸出 15,749 train / 5,297 val tiles 到 `~/datasets/DOTAv1-split/`；再從切好的 tile 中抽樣（300 train / 100 val，沿用 VisDrone smoke test 的抽樣數）建 `DOTAv1_obb_subset` + yaml。用 `yolo26n-obb.pt`、1 epoch、imgsz=1024 在小子集上驗證：loss 正常下降、val 算得出 OBB mAP、predict 疊圖目視確認框確實是旋轉的（harbor/機場場景皆確認）。
 
 ### Step 12：`notebooks/train_yolo26obb_dota_colab.ipynb`（Runtime → Run all 一鍵跑完）— 已完成
 - Colab 內重新下載 DOTAv1 原始資料 + 重新跑一次 `split_trainval`（Colab 本地磁碟，同 Phase 1 VisDrone「不依賴本機上傳、Colab 自己重下」的慣例）。
@@ -150,4 +149,4 @@
 - Step 5–6：兩套評估（model.val vs pycocotools）的整體 mAP 量級一致；SAHI 並排圖肉眼可見小目標增益。
 - Step 7：stats.json 與人工目測計數一致（抽一段驗）；GIF 可正常播放且 < 10 MB。
 - Step 8：ONNX/TRT 推論結果與 .pt 抽樣比對（同圖偵測數與框位置一致）；benchmark 數字寫進 README 前重跑一次確認穩定。
-- 全程：README 所有數字來自實際執行輸出，嚴禁估計（CLAUDE.md 約定）。
+- 全程：README 所有數字來自實際執行輸出，嚴禁估計。

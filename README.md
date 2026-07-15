@@ -27,7 +27,7 @@ derivative is included for non-commercial portfolio use.*
 
 | Capability | Measured result | Practical takeaway |
 |---|---:|---|
-| Direct detection @ 1024 | AP50 **0.480**, AP@[.5:.95] **0.291**, 10 ms/image | Best overall accuracy/latency point on the RTX 4090 |
+| Direct detection @ 1024 | AP50 **0.479**, AP@[.5:.95] **0.290**, 10 ms/image | Best overall accuracy/latency point on the RTX 4090 |
 | SAHI @ 640 | tiny-object AP **0.134** vs 0.075 direct (+79% relative) | Recovers the hardest tiny objects, at 107 ms/image |
 | Traffic counting | **34** unique vehicle tracks crossed the virtual line | Segment intersection plus count-once track IDs prevents obvious double counts |
 | TensorRT FP16 | **86.8 FPS** vs 74.6 FPS PyTorch | 14% lower measured latency on the same RTX 4090 |
@@ -64,9 +64,10 @@ converted by ultralytics' built-in `VisDrone.yaml`. Key findings from the EDA
 - **Tiny objects dominate**: 60.5% of train boxes (68.5% of val) are smaller than
   32×32 px at native resolution — the core motivation for higher input resolution
   and SAHI sliced inference.
-- **Dense scenes**: 53 objects per image on average (train), up to 902. Only
-  0.2–0.5% of images exceed the 300-detection cap of YOLO26's end-to-end head,
-  so the cap matters far less than object size does.
+- **Dense scenes**: 53 ground-truth objects per image on average (train), up to 902.
+  Only 0.2–0.5% of images have more than 300 ground-truth objects. At the much lower
+  evaluation score threshold, candidate predictions hit the cap more often (quantified
+  in the SAHI section), so object count and candidate saturation are kept distinct.
 - **Heavy class imbalance**: 144.9k car instances vs 3.2k awning-tricycle.
 
 ![bbox size distribution](reports/figures/bbox_area_hist.png)
@@ -85,7 +86,7 @@ epoch 54 was the actual best checkpoint). Per-class tables and figures:
 | Setting | AP50 | AP@[.5:.95] | AP tiny (<16px) | AP small | AP medium | AP large | ms/img (4090) |
 |---------|------|-------------|------------------|---------|-----------|----------|----------------|
 | yolo26s @ 640, direct | 0.380 | 0.222 | 0.075 | 0.184 | 0.316 | **0.480** | 10 |
-| yolo26s @ 1024, direct | **0.480** | **0.291** | 0.119 | **0.261** | **0.403** | 0.463 | 10 |
+| yolo26s @ 1024, direct | **0.479** | **0.290** | 0.119 | **0.260** | **0.401** | 0.457 | 10 |
 | yolo26s @ 640 + SAHI 512/0.2 | 0.465 | 0.269 | **0.134** | 0.248 | 0.349 | 0.455 | 107 |
 
 Batch=1 latency on the RTX 4090 is essentially unchanged from 640 to 1024 (10.2 vs 10.0
@@ -96,7 +97,7 @@ hardware: higher accuracy at no latency cost. (This may not hold on smaller/edge
 see Edge deployment below.)
 
 Two independent evaluation paths agree closely at 640 (ultralytics `model.val()`:
-mAP50-95 0.220; the pycocotools pipeline above: 0.222) and at 1024 (0.293 vs 0.291),
+mAP50-95 0.220; the pycocotools pipeline above: 0.222) and at 1024 (0.293 vs 0.290),
 cross-validating the tooling.
 
 ### Small-object breakdown: three techniques, no single winner
@@ -106,8 +107,8 @@ No approach dominates every bucket — each wins where its mechanism actually ap
 - **SAHI wins the smallest objects** (AP tiny 0.134 vs 1024's 0.119 vs 640's 0.075):
   slicing shows a tile at closer to native resolution than any single resize can,
   even a resize to 1024.
-- **Higher training resolution wins small-to-medium objects** (AP small 0.261, AP
-  medium 0.403 — both the best of the three) and does it in a single forward pass,
+- **Higher training resolution wins small-to-medium objects** (AP small 0.260, AP
+  medium 0.401 — both the best of the three) and does it in a single forward pass,
   no slicing overhead.
 - **Plain 640 direct is (barely) best on large objects** (0.480) — both SAHI's tiling
   and 1024's downsampling introduce small costs there that resolution/slicing don't
@@ -368,12 +369,15 @@ uv run python scripts/evaluate_dota_obb.py --weights weights/yolo26s_dota_1024.p
 Code is MIT licensed. The [VisDrone2019 dataset](https://github.com/VisDrone/VisDrone-Dataset)
 (AISKYEYE team, Tianjin University) is available for **academic / research use only**;
 this project uses it for non-commercial portfolio research and does not redistribute
-the data. Model weights trained on VisDrone inherit that restriction. The traffic-counting
-demo uses a clip from [VisDrone2019-MOT val](https://huggingface.co/datasets/Voxel51/visdrone-mot)
-(same AISKYEYE source, distributed by the mirror under **CC BY-NC-SA 3.0**).
-The derivative GIF is outside the MIT code license and remains non-commercial
-under that dataset license. The optional [DOTA-v1.0
+the dataset archives. Model weights trained on VisDrone inherit that restriction. The
+small set of VisDrone source/derived images in `app/examples/`, `reports/figures/`, and
+`reports/sanity/` is excluded from the MIT code license and remains subject to the source
+dataset's non-commercial terms. The traffic-counting demo uses a clip from
+[VisDrone2019-MOT val](https://huggingface.co/datasets/Voxel51/visdrone-mot) (same
+AISKYEYE source, distributed by the mirror under **CC BY-NC-SA 3.0**); its derivative GIF
+is likewise outside the MIT code license and remains under that license. The optional [DOTA-v1.0
 bonus](#bonus-a-different-annotation-paradigm-dota-v10-oriented-bounding-boxes)
 uses [DOTA-v1.0](https://captain-whu.github.io/DOTA/index.html) (Wuhan University
-AISKYEYE team), released for **academic use only**; commercial use is prohibited,
-this project does not redistribute the data, and its weights are not published.
+AISKYEYE team), released for **academic use only**; commercial use is prohibited. The two
+derived DOTA example overlays in `reports/figures/` are outside the MIT license; the dataset
+archives and trained weights are not published here.

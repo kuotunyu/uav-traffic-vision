@@ -25,15 +25,15 @@ Weights: `weights/yolo26s_visdrone_1024.pt`. All numbers from actual script exec
 
 ## Small-object analysis (COCO-style area buckets)
 
-Independent COCO-format evaluation (pycocotools) over the same val set and predictions, with an extra **tiny** bucket (<16px side) split out from COCO's standard **small** (16-32px side), matching the EDA bucketing in `reports/dataset_stats.md`.
+Independent COCO-format evaluation (pycocotools) over the same val set and predictions at `conf=0.01`, with `maxDets=500` and an extra **tiny** bucket (<16px side) split out from COCO's standard **small** (16-32px side), matching the EDA bucketing in `reports/dataset_stats.md`.
 
-| bucket | AP@[.5:.95] | AR@100 |
-|--------|-------------|--------|
-| all | 0.290 | 0.446 |
-| tiny | 0.119 | 0.274 |
-| small | 0.260 | 0.426 |
-| medium | 0.403 | 0.562 |
-| large | 0.463 | 0.578 |
+| bucket | AP@[.5:.95], maxDets=500 | AR@100 |
+|--------|---------------------------|--------|
+| all | 0.290 | 0.439 |
+| tiny | 0.119 | 0.269 |
+| small | 0.260 | 0.421 |
+| medium | 0.401 | 0.553 |
+| large | 0.457 | 0.547 |
 
 ## Representative predictions
 
