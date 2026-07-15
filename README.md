@@ -10,46 +10,50 @@ ByteTrack-based traffic flow counting, and an edge-deployment benchmark
 
 > **Status: complete** — 640/1024 baselines evaluated, SAHI comparison, traffic
 > counting, and edge deployment benchmarks done; weights and a live demo are
-> published on Hugging Face (see Demo below). Plus an optional DOTA-v1.0
+> published on Hugging Face (linked below). Plus an optional DOTA-v1.0
 > oriented-bounding-box bonus (see below).
+
+**[Open the live image demo](https://huggingface.co/spaces/betty0/uav-traffic-vision)** ·
+**[Model card and weights](https://huggingface.co/betty0/uav-traffic-vision)** ·
+[Evaluation reports](reports/evaluation_1024.md)
+
+![YOLO26 and ByteTrack traffic-counting demo](reports/figures/traffic_demo.gif)
+
+*Source clip: [VisDrone2019-MOT val](https://huggingface.co/datasets/Voxel51/visdrone-mot),
+AISKYEYE team, distributed by the mirror under CC BY-NC-SA 3.0. This annotated
+derivative is included for non-commercial portfolio use.*
+
+## Portfolio snapshot
+
+| Capability | Measured result | Practical takeaway |
+|---|---:|---|
+| Direct detection @ 1024 | AP50 **0.480**, AP@[.5:.95] **0.291**, 10 ms/image | Best overall accuracy/latency point on the RTX 4090 |
+| SAHI @ 640 | tiny-object AP **0.134** vs 0.075 direct (+79% relative) | Recovers the hardest tiny objects, at 107 ms/image |
+| Traffic counting | **34** unique vehicle tracks crossed the virtual line | Segment intersection plus count-once track IDs prevents obvious double counts |
+| TensorRT FP16 | **86.8 FPS** vs 74.6 FPS PyTorch | 14% lower measured latency on the same RTX 4090 |
+
+The central finding is not “one inference mode wins everything”: 1024 direct inference
+is the efficient default, while SAHI is a targeted accuracy trade-off for the tiniest
+objects. The project carries that detector into tracking/counting and a measured edge
+export path, so accuracy, latency, and downstream behavior can be reviewed together.
+
+## Reviewer fast path
+
+The offline geometry tests and lint checks do not install Ultralytics, TensorRT,
+Gradio, or other runtime-heavy packages:
+
+```bash
+uv sync --locked --group dev
+uv run pytest
+uv run ruff check .
+```
 
 ## Why this matters
 
-Taiwan's drone industry is scaling quickly on the policy side: the Executive Yuan's
-「無人載具產業發展統籌型計畫」(approved Oct 2025) commits NT$44.2B through 2030 targeting
-NT$40B+ in annual UAV industry output, and the Ministry of National Defense is
-separately procuring on the order of tens of thousands of drones over 2026-2027. Most
-of that investment — the 無人機國家隊 formed in 2022, the Chiayi AAMIC R&D center — is
-concentrated on airframes and defense hardware. The perception layer (what a drone
-*sees* and *understands*) is comparatively less built out, and that's the layer this
-project is about.
-
-Three application domains map directly onto the pieces built here:
-
-- **Infrastructure inspection**: finding and localizing small objects at altitude
-  (this project's core small-object detection problem, and the reason SAHI sliced
-  inference is the centerpiece experiment) is the same capability needed to spot
-  defects, encroachments, or hazards in inspection footage.
-- **Coastal patrol**: the Ocean Affairs Council (海巡署) has operated rotary-wing
-  drones for maritime patrol since 2018, but public oversight bodies have
-  documented real reliability problems along the way — a 2022 Control Yuan review
-  and legislative reports cite high failure rates and equipment idled after
-  failing civil aviation type certification. A second-generation procurement is
-  underway as of January 2026. Detecting and tracking moving objects over
-  water from a patrolling airframe is a close analog to this project's
-  detect-track-count pipeline — and "does the perception stack actually work
-  reliably" is exactly the kind of question a program with this track record
-  needs answered.
-- **Smart traffic management**: the traffic flow counting module here (YOLO26 +
-  ByteTrack + a virtual counting line) is a directly reusable building block for
-  drone- or fixed-camera-based traffic monitoring, an area Taiwanese city
-  governments' smart-city programs are actively funding.
-
-The common thread: small, dense, aerial-viewpoint objects; inference fast enough to
-matter in real time; and a credible path to onboard (edge) deployment. That's why
-this project's three technical legs — SAHI for small-object accuracy, tracking-based
-counting, and the ONNX/TensorRT edge benchmark — were built together rather than as
-three unrelated demos.
+Aerial imagery makes relevant objects both small and densely packed. Infrastructure
+inspection, patrol, and traffic analysis therefore share the same core constraints:
+reliable localization, stable tracking, and bounded inference latency. This project
+tests those trade-offs as one perception pipeline rather than as unrelated demos.
 
 ## Dataset
 
@@ -151,13 +155,15 @@ finds 24 (distant vehicles, roadside pedestrians, the truck on the right).*
 
 Detection (`yolo26s_visdrone_640`, imgsz=1280) + ByteTrack + a virtual counting line
 on a near-stationary drone hover over a busy intersection
-([VisDrone2019-MOT val](https://huggingface.co/datasets/Voxel51/visdrone-mot), CC BY-SA).
+([VisDrone2019-MOT val](https://huggingface.co/datasets/Voxel51/visdrone-mot),
+CC BY-NC-SA 3.0).
 The counter uses proper segment-segment intersection (not an infinite-line side flip,
 which would double-count a vehicle idling near the line) and counts each track ID once;
 only vehicle classes are counted, pedestrians/bicycles are detected and drawn but
 excluded. Full writeup: [reports/traffic_analysis.md](reports/traffic_analysis.md).
 
-![traffic counting demo](reports/figures/traffic_demo.gif)
+The annotated 9-second run is shown at the top of this README; the table below is the
+final count from that same clip.
 
 | direction | car | van | motor | total |
 |-----------|-----|-----|-------|-------|
@@ -308,46 +314,52 @@ Prerequisites: [uv](https://docs.astral.sh/uv/). The VisDrone2019-DET dataset
 (~2.3 GB) is downloaded automatically by ultralytics on first use.
 
 ```bash
-# 1. install dependencies
-uv sync
-
-# 2. run offline traffic-counting logic tests and static checks
+# Fast review: core NumPy geometry plus tests/lint only
+uv sync --locked --group dev
 uv run pytest
 uv run ruff check .
 
-# 3. dataset EDA (triggers the VisDrone auto-download on first run)
+# Full reproduction environment (vision + demo + ONNX/TensorRT backends)
+uv sync --extra all
+
+# Targeted alternatives:
+# uv sync --extra vision                 # train/evaluate/SAHI/traffic counting
+# uv sync --extra demo                   # interactive image demo
+# uv sync --extra edge                   # export and backend benchmark
+
+# 1. dataset EDA (triggers the VisDrone auto-download on first run)
 uv run python scripts/dataset_stats.py
 
-# 4. local smoke test (small subset, 1 epoch, sanity check)
+# 2. local smoke test (small subset, 1 epoch, sanity check)
 uv run python scripts/make_subset.py
 
-# 5. train — open notebooks/train_yolo26_visdrone_colab.ipynb in Google Colab (Runtime -> Run all)
+# 3. train — open notebooks/train_yolo26_visdrone_colab.ipynb in Google Colab (Runtime -> Run all)
 
-# 6. evaluate a trained checkpoint (overall + per-class + small-object breakdown)
+# 4. evaluate a trained checkpoint (overall + per-class + small-object breakdown)
 uv run python scripts/evaluate.py --weights weights/yolo26s_visdrone_640.pt
 
-# 7. direct vs SAHI comparison (sweep + full val + side-by-side figures)
+# 5. direct vs SAHI comparison (sweep + full val + side-by-side figures)
 uv run python scripts/sahi_compare.py --weights weights/yolo26s_visdrone_640.pt
 
-# 8. traffic counting (fetches VisDrone-MOT val, ~1.7 GB, on first run)
+# 6. traffic counting (fetches VisDrone-MOT val, ~1.7 GB, on first run)
 uv run python scripts/fetch_visdrone_mot.py
 uv run python scripts/traffic_count.py --video ~/datasets/VisDrone-MOT-val/uav0000137_00458_v.mp4 \
     --line 0.02,0.32,0.97,0.22 --gif reports/figures/traffic_demo.gif --gif-len 9
 
-# 9. export ONNX + TensorRT FP16, benchmark CPU vs GPU
+# 7. export ONNX + TensorRT FP16, benchmark CPU vs GPU
 uv run python scripts/export_benchmark.py --weights weights/yolo26s_visdrone_640.pt
 
 # --- optional Phase 3 bonus: DOTA-v1.0 OBB (see "Bonus" section above) ---
 
-# 10. DOTA-v1.0 EDA (triggers the DOTAv1 auto-download on first run, ~2 GB)
+# 8. DOTA-v1.0 EDA (triggers the DOTAv1 auto-download on first run, ~2 GB)
 uv run python scripts/dota_stats.py
 
-# 11. tile DOTA-v1.0 with split_dota + build a local OBB smoke-test subset
+# 9. tile DOTA-v1.0 with split_dota + build a local OBB smoke-test subset
 uv run python scripts/prepare_dota_obb.py
 
-# 12. train — open notebooks/train_yolo26obb_dota_colab.ipynb in Google Colab (Runtime -> Run all)
+# 10. train — open notebooks/train_yolo26obb_dota_colab.ipynb in Google Colab (Runtime -> Run all)
 
-# 13. evaluate the trained OBB checkpoint + save representative rotated-box overlays
+# 11. evaluate the trained OBB checkpoint + save representative rotated-box overlays
 uv run python scripts/evaluate_dota_obb.py --weights weights/yolo26s_dota_1024.pt
 ```
 
@@ -358,7 +370,9 @@ Code is MIT licensed. The [VisDrone2019 dataset](https://github.com/VisDrone/Vis
 this project uses it for non-commercial portfolio research and does not redistribute
 the data. Model weights trained on VisDrone inherit that restriction. The traffic-counting
 demo uses a clip from [VisDrone2019-MOT val](https://huggingface.co/datasets/Voxel51/visdrone-mot)
-(same AISKYEYE source, mirrored under **CC BY-SA**). The optional [DOTA-v1.0
+(same AISKYEYE source, distributed by the mirror under **CC BY-NC-SA 3.0**).
+The derivative GIF is outside the MIT code license and remains non-commercial
+under that dataset license. The optional [DOTA-v1.0
 bonus](#bonus-a-different-annotation-paradigm-dota-v10-oriented-bounding-boxes)
 uses [DOTA-v1.0](https://captain-whu.github.io/DOTA/index.html) (Wuhan University
 AISKYEYE team), released for **academic use only**; commercial use is prohibited,

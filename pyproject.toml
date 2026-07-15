@@ -6,22 +6,55 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = [
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+vision = [
     "ultralytics>=8.4.0",
     "sahi>=0.11.20",
     "pycocotools>=2.0.7",
     "opencv-python>=4.10",
     "pandas>=2.0",
-    "numpy>=1.26",
     "matplotlib>=3.8",
     "python-dotenv>=1.0",
     "pyyaml>=6.0",
     "huggingface-hub>=0.26",
+    "pillow>=10.0",
+    "shapely>=2.1.2",
+]
+demo = [
+    "gradio>=6.19.0",
+    "huggingface-hub>=0.26",
+    "onnxruntime>=1.27.0",
+    "pillow>=10.0",
+    "sahi>=0.11.20",
+    "ultralytics>=8.4.0",
+]
+edge = [
+    "ultralytics>=8.4.0",
+    "onnx>=1.22.0",
+    "onnxruntime>=1.27.0",
+    "tensorrt-cu13>=11.1.0.106",
+    "onnxruntime-gpu>=1.27.0",
+]
+all = [
+    "ultralytics>=8.4.0",
+    "sahi>=0.11.20",
+    "pycocotools>=2.0.7",
+    "opencv-python>=4.10",
+    "pandas>=2.0",
+    "matplotlib>=3.8",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    "huggingface-hub>=0.26",
+    "pillow>=10.0",
+    "shapely>=2.1.2",
     "onnx>=1.22.0",
     "onnxruntime>=1.27.0",
     "tensorrt-cu13>=11.1.0.106",
     "onnxruntime-gpu>=1.27.0",
     "gradio>=6.19.0",
-    "shapely>=2.1.2",
 ]
 
 [dependency-groups]

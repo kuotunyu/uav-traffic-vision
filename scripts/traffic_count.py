@@ -280,9 +280,16 @@ def draw_frame(
 
 
 def make_gif(
-    mp4: Path, gif: Path, start: float, length: float, width: int = 480, fps: int = 8
+    mp4: Path,
+    gif: Path,
+    start: float,
+    length: float,
+    width: int = 416,
+    fps: int = 6,
+    colors: int = 92,
 ) -> None:
-    # 480px/8fps keeps a dense, busy intersection scene under ~8MB (800/12 -> ~29MB)
+    # These defaults keep the dense intersection labels readable while producing
+    # a GitHub-friendly ~3.4 MB / 9 s asset instead of the previous 7.4 MB GIF.
     palette = gif.with_suffix(".png")
     common = ["-ss", str(start), "-t", str(length), "-i", str(mp4)]
     filters = f"fps={fps},scale={width}:-1:flags=lanczos"
@@ -294,7 +301,7 @@ def make_gif(
             "error",
             *common,
             "-vf",
-            f"{filters},palettegen",
+            f"{filters},palettegen=max_colors={colors}:stats_mode=diff",
             str(palette),
         ],
         check=True,
@@ -309,7 +316,8 @@ def make_gif(
             "-i",
             str(palette),
             "-lavfi",
-            f"{filters} [x]; [x][1:v] paletteuse",
+            f"{filters} [x]; [x][1:v] "
+            "paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle",
             str(gif),
         ],
         check=True,
