@@ -21,7 +21,7 @@ from sahi.predict import get_sliced_prediction
 from sahi.utils.cv import visualize_object_predictions
 from ultralytics import YOLO
 
-HF_REPO = "betty0/uav-traffic-vision"
+HF_REPO = "steven0226/uav-traffic-vision"
 ONNX_FILENAME = "yolo26s_visdrone_640.onnx"
 _local_weights = Path(__file__).parent.parent / "weights" / ONNX_FILENAME
 if _local_weights.exists():

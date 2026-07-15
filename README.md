@@ -13,8 +13,8 @@ ByteTrack-based traffic flow counting, and an edge-deployment benchmark
 > published on Hugging Face (linked below). Plus an optional DOTA-v1.0
 > oriented-bounding-box bonus (see below).
 
-**[Open the live image demo](https://huggingface.co/spaces/betty0/uav-traffic-vision)** ·
-**[Model card and weights](https://huggingface.co/betty0/uav-traffic-vision)** ·
+**[Open the live image demo](https://huggingface.co/spaces/steven0226/uav-traffic-vision)** ·
+**[Model card and weights](https://huggingface.co/steven0226/uav-traffic-vision)** ·
 [Evaluation reports](reports/evaluation_1024.md)
 
 ![YOLO26 and ByteTrack traffic-counting demo](reports/figures/traffic_demo.gif)
@@ -301,13 +301,13 @@ commercial use is prohibited by the dataset license.
 
 ## Demo
 
-**Live demo**: [huggingface.co/spaces/betty0/uav-traffic-vision](https://huggingface.co/spaces/betty0/uav-traffic-vision)
+**Live demo**: [huggingface.co/spaces/steven0226/uav-traffic-vision](https://huggingface.co/spaces/steven0226/uav-traffic-vision)
 — image detection, runs on free CPU hardware (ONNX), with an opt-in SAHI toggle
 (off by default — meaningfully slower on CPU). Source: [`app/`](app/). Video
 tracking/counting is shown via the GIF above rather than a live demo (SAHI-on-CPU
 and multi-frame tracking together would be too slow for a free Space).
 
-Model weights + card: [huggingface.co/betty0/uav-traffic-vision](https://huggingface.co/betty0/uav-traffic-vision).
+Model weights + card: [huggingface.co/steven0226/uav-traffic-vision](https://huggingface.co/steven0226/uav-traffic-vision).
 
 ## Reproduce
 
