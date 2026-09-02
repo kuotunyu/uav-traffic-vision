@@ -9,11 +9,11 @@ ByteTrack-based traffic flow counting, and an edge-deployment benchmark
 (ONNX / TensorRT FP16).
 
 > **Status: complete** — 640/1024 baselines evaluated, SAHI comparison, traffic
-> counting, and edge deployment benchmarks done; weights and a live demo are
-> published on Hugging Face (linked below). Plus an optional DOTA-v1.0
+> counting, and edge deployment benchmarks done; weights are published on
+> Hugging Face (linked below); the Gradio demo app ships in `app/` but is not
+> deployed as a Space. Plus an optional DOTA-v1.0
 > oriented-bounding-box bonus (see below).
 
-**[Open the live image demo](Space deployment pending)** ·
 **[Model card and weights](https://huggingface.co/steven0226/uav-traffic-vision)** ·
 [Evaluation reports](reports/evaluation_1024.md)
 
@@ -301,9 +301,9 @@ commercial use is prohibited by the dataset license.
 
 ## Demo
 
-**Live demo**: [huggingface.co/spaces/steven0226/uav-traffic-vision](Space deployment pending)
-— image detection, runs on free CPU hardware (ONNX), with an opt-in SAHI toggle
-(off by default — meaningfully slower on CPU). Source: [`app/`](app/). Video
+**Demo app**: not deployed as a Space (no free GPU quota at the time). The Gradio
+image-detection app lives in [`app/`](app/) — ONNX on CPU, with an opt-in SAHI toggle
+(off by default — meaningfully slower on CPU) — and runs locally. Video
 tracking/counting is shown via the GIF above rather than a live demo (SAHI-on-CPU
 and multi-frame tracking together would be too slow for a free Space).
 
